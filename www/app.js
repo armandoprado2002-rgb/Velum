@@ -133,7 +133,9 @@
   function loadArt(el) {
     const key = el.dataset.art;
     if (!key) return;
-    L.artUrl(key).then(url => {
+    // Miniatura ligera para listas y tarjetas; grande solo donde se ve grande
+    const size = el.dataset.size || ((el.clientWidth || 60) * (window.devicePixelRatio || 1) > 300 ? 'l' : 's');
+    L.artUrl(key, size).then(url => {
       if (!url || el.dataset.art !== key) return;
       let img = el.querySelector(':scope > img');
       if (!img) { img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; el.appendChild(img); }
@@ -164,7 +166,8 @@
     if (keys.length < 4) return art(keys[0] || '', ids[0] || 'lista', cls, 'playlist');
     return `<div class="art collage ${cls}">${keys.map(k => art(k, k)).join('')}</div>`;
   }
-  function setArt(el, key, seed) {
+  function setArt(el, key, seed, size) {
+    if (size) el.dataset.size = size;
     const h = hue(String(seed || key || ''));
     el.style.setProperty('--h1', 250 + h % 45);
     el.style.setProperty('--h2', 22 + (h >> 7) % 28);
@@ -216,8 +219,15 @@
     host.style.height = ids.length * H + 'px';
     const pool = new Map();
     const tmp = document.createElement('div');
+    let seen = false, tries = 0;
     const update = () => {
-      if (!host.isConnected) { sc.removeEventListener('scroll', update); return; }
+      // La página se arma antes de ponerse en pantalla: espera a que esté, y limpia solo cuando se quita
+      if (!host.isConnected) {
+        if (seen || ++tries > 60) sc.removeEventListener('scroll', update);
+        else requestAnimationFrame(update);
+        return;
+      }
+      seen = true;
       const off = host.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
       const top = sc.scrollTop - off;
       const s = Math.max(0, Math.floor(top / H) - 12), e = Math.min(ids.length, Math.ceil((top + sc.clientHeight) / H) + 12);
@@ -256,7 +266,7 @@
   const emptyHTML = (ic, title, text, extra = '') => `<div class="empty">${icon(ic)}<b>${esc(title)}</b>${text}${extra ? `<div style="margin-top:18px">${extra}</div>` : ''}</div>`;
 
   // ---------- Páginas y navegación ----------
-  const stacks = { home: [], library: [], playlists: [], search: [] };
+  const stacks = { home: [], library: [], search: [] };
   let tab = 'home';
   const top = (t = tab) => stacks[t][stacks[t].length - 1];
 
@@ -266,7 +276,12 @@
     const isRoot = !stacks[def.tab].length;
     el.innerHTML = `<header class="nav">${isRoot ? '' : `<button class="nav-btn back" data-act="back" aria-label="Atrás">${icon('chevL')}<span class="back-label">${esc(def.backLabel || '')}</span></button>`}<span class="spacer"></span><div class="nav-actions"></div><div class="nav-title"></div></header><div class="scroller"></div>`;
     const pg = Object.assign({}, def, { el, nav: $('.nav', el), sc: $('.scroller', el), dirty: false });
-    pg.sc.addEventListener('scroll', () => { pg.nav.classList.toggle('scrolled', pg.sc.scrollTop > 8); onPageScroll(pg.sc); }, { passive: true });
+    // Solo cambia la clase cuando cruza el umbral (nada de trabajo extra en cada desplazamiento)
+    let scrolled = false;
+    pg.sc.addEventListener('scroll', () => {
+      const v = pg.sc.scrollTop > 8;
+      if (v !== scrolled) { scrolled = v; pg.nav.classList.toggle('scrolled', v); }
+    }, { passive: true });
     return pg;
   }
 
@@ -330,50 +345,12 @@
     tab = t;
     $$('.tab-view').forEach(v => { v.hidden = v.dataset.tab !== t; });
     $$('#tabbar [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-    document.body.classList.remove('compact');
-    moveBlob(true);
-    const sb = $('.tab-search');
-    if (t === 'search' && sb.animate) sb.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)', offset: .4 }, { transform: 'scale(.96)', offset: .75 }, { transform: 'scale(1)' }], { duration: 480, easing: 'ease-out' });
+    const ti = $(`#tabbar .tab[data-tab="${t}"] .ti`);
+    if (ti && ti.animate) ti.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)', offset: 0.4 }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
     const pg = top(t);
     if (pg && pg.dirty) { const y = pg.sc.scrollTop; renderPage(pg); pg.sc.scrollTop = y; }
   }
 
-  // Indicador "líquido": se estira hacia la pestaña nueva y vuelve a su forma con un rebote
-  let blobPos = null;
-  function moveBlob(animate) {
-    const blob = $('.tab-blob');
-    const btn = $(`.tabs .tab[data-tab="${tab}"]`);
-    if (!btn) {
-      if (animate && blobPos && blob.animate) blob.animate([{ opacity: 1, transform: `translateX(${blobPos.x}px) scale(1)` }, { opacity: 0, transform: `translateX(${blobPos.x}px) scale(.6)` }], { duration: 260, easing: 'ease-in' });
-      blob.style.opacity = '0';
-      return;
-    }
-    const x = btn.offsetLeft - 5, w = btn.offsetWidth;
-    const from = blobPos && blob.style.opacity !== '0' ? blobPos : null;
-    blob.style.opacity = '1';
-    blob.style.width = w + 'px';
-    blob.style.transform = `translateX(${x}px)`;
-    if (animate && blob.animate) {
-      if (from) {
-        const left = Math.min(from.x, x), span = Math.max(from.x + from.w, x + w) - left;
-        blob.animate([
-          { transform: `translateX(${from.x}px) scaleY(1)`, width: from.w + 'px', borderRadius: '26px' },
-          { transform: `translateX(${left}px) scaleY(.8)`, width: span + 'px', borderRadius: x > from.x ? '18px 40px 40px 18px / 26px' : '40px 18px 18px 40px / 26px', offset: 0.42 },
-          { transform: `translateX(${x - (x > from.x ? -6 : 6)}px) scaleY(1.07)`, width: w + 'px', borderRadius: '30px 22px 30px 22px', offset: 0.75 },
-          { transform: `translateX(${x}px) scaleY(1)`, width: w + 'px', borderRadius: '26px' }
-        ], { duration: 560, easing: 'cubic-bezier(.3,.7,.3,1)' });
-      } else {
-        blob.animate([{ opacity: 0, transform: `translateX(${x}px) scale(.6)` }, { opacity: 1, transform: `translateX(${x}px) scale(1)` }], { duration: 420, easing: 'cubic-bezier(.34,1.56,.64,1)' });
-      }
-      const ti = $('.ti', btn);
-      if (ti.animate) ti.animate([
-        { transform: 'scale(1)' }, { transform: 'scale(1.3) translateY(-4px) rotate(-6deg)', offset: 0.35 },
-        { transform: 'scale(.92) translateY(1px)', offset: 0.7 }, { transform: 'scale(1)' }
-      ], { duration: 560, easing: 'ease-out' });
-    }
-    blobPos = { x, w };
-  }
-  window.addEventListener('resize', () => moveBlob(false));
 
   function ripple(btn, e) {
     if (!btn.animate) return;
@@ -386,14 +363,6 @@
     el.animate([{ transform: 'translate(-50%,-50%) scale(0)', opacity: 1 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }], { duration: 600, easing: 'ease-out' }).onfinish = () => el.remove();
   }
 
-  // Al bajar en una lista la barra se compacta; al subir vuelve a su tamaño
-  let compactY = 0;
-  function onPageScroll(sc) {
-    const y = sc.scrollTop, d = y - compactY;
-    if (Math.abs(d) < 10) return;
-    document.body.classList.toggle('compact', d > 0 && y > 120);
-    compactY = y;
-  }
 
   function go(def) {
     if (np.open) closePlayer();
@@ -436,10 +405,6 @@
   })();
 
   // ---------- Inicio ----------
-  function greeting() {
-    const h = new Date().getHours();
-    return h < 6 ? 'Buenas noches' : h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
-  }
   const settingsBtn = `<button class="nav-btn round chip" data-act="settings" aria-label="Ajustes">${icon('gear')}</button>`;
 
   function welcomeHTML() {
@@ -463,21 +428,35 @@
   }
 
   function renderHome() {
-    let html = `<h1 class="large-title brand-title"><img src="icons/mono-glyph.svg" alt="">Inicio</h1><p class="subtitle">${greeting()}</p><div class="scan-slot"></div>${reconnectHTML()}`;
-    if (!L.roots.length && !L.tracks.size) return { title: 'Inicio', actions: settingsBtn, html: html + welcomeHTML() };
+    const actions = `<button class="nav-btn round" data-act="go-search" aria-label="Buscar">${icon('search')}</button>${settingsBtn}`;
+    let html = `<div class="yt-head"><img src="icons/mono-glyph.svg" alt=""><span>Velum</span></div><div class="scan-slot"></div>${reconnectHTML()}`;
+    if (!L.roots.length && !L.tracks.size) return { title: 'Velum', actions, html: html + welcomeHTML() };
     if (!L.sorted.length) {
       if (!L.scanning) html += emptyHTML('note', 'No encontramos canciones', 'Asegúrate de elegir la carpeta donde guardas tu música (MP3, M4A, FLAC, OGG, OPUS o WAV).', `<button class="chip on" data-act="add-folder">Elegir otra carpeta</button>`);
-      return { title: 'Inicio', actions: settingsBtn, html };
+      return { title: 'Velum', actions, html };
     }
-    const cur = P.current();
-    if (cur) {
-      html += `<div class="hero glass" data-act="open-player"><div class="hero-art">${art(L.artOf(cur), cur.album)}</div><div class="hero-t"><small>${P.playing ? 'Sonando ahora' : 'Continuar escuchando'}</small><b>${esc(cur.title)}</b><span>${esc(cur.artist)}</span></div><button class="play-fab hero-play${P.playing ? ' is-playing' : ''}" data-act="toggle" aria-label="Reproducir o pausar">${MORPH}</button></div>`;
+    // Atajos tipo "chips"
+    html += `<div class="chips-row">
+      <button class="pill" data-act="shuffle-all">${icon('shuffle')}Aleatorio</button>
+      <button class="pill" data-act="smart" data-id="liked">Me gusta</button>
+      <button class="pill" data-act="smart" data-id="top">Tu top</button>
+      <button class="pill" data-act="smart" data-id="recent">Recientes</button>
+      <button class="pill" data-act="smart" data-id="added">Agregadas</button></div>`;
+
+    // Selección rápida: tus más escuchadas + una mezcla del día, en columnas de 4
+    const now = new Date();
+    const seed = now.getFullYear() * 400 + now.getMonth() * 32 + now.getDate();
+    const pick = [];
+    const seenIds = new Set();
+    for (const id of smartIds('top').slice(0, 8).concat(seeded(L.sorted, seed))) {
+      if (seenIds.has(id)) continue;
+      seenIds.add(id); pick.push(id);
+      if (pick.length >= 16) break;
     }
-    html += `<div class="section"><div class="quick">
-      <button class="glass" data-act="shuffle-all"><span class="qi">${icon('shuffle')}</span><b>Aleatorio</b></button>
-      <button class="glass" data-act="smart" data-id="liked"><span class="qi">${icon('heartFill')}</span><b>Me gusta</b></button>
-      <button class="glass" data-act="smart" data-id="top"><span class="qi">${icon('flame')}</span><b>Tu top</b></button>
-      <button class="glass" data-act="smart" data-id="added"><span class="qi">${icon('sparkles')}</span><b>Agregadas</b></button></div></div>`;
+    const qlid = regList(pick, { label: 'Selección rápida', type: 'quick' });
+    const cols = [];
+    for (let c = 0; c < pick.length; c += 4) cols.push(`<div class="qp-col">${pick.slice(c, c + 4).map((id, k) => rowHTML(L.tracks.get(id), c + k, { mode: 'art', sub: 'full' })).join('')}</div>`);
+    html += `<div class="section"><div class="section-head"><h2>Selección rápida</h2><button class="outline" data-act="play-list" data-ref="${qlid}">Reproducir</button></div><div class="qp" data-list="${qlid}">${cols.join('')}</div></div>`;
 
     const recentAlbums = [];
     const seen = new Set();
@@ -492,21 +471,17 @@
     if (recentAlbums.length) html += section('Escuchado recientemente', `<div class="carousel">${recentAlbums.map(albumCard).join('')}</div>`);
 
     const albums = Array.from(L.albums.values());
-    const now = new Date();
-    const daily = seeded(albums, now.getFullYear() * 400 + now.getMonth() * 32 + now.getDate()).slice(0, 10);
+    const daily = seeded(albums, seed).slice(0, 10);
     if (daily.length > 2) html += section('Para hoy', `<div class="carousel">${daily.map(albumCard).join('')}</div>`);
-
-    const topIds = smartIds('top').slice(0, 5);
-    if (topIds.length) html += `<div class="section"><div class="section-head"><h2>Tus favoritas</h2><button data-act="smart" data-id="top">Ver todo</button></div>${tracksHost(regList(topIds, { label: 'Más escuchadas', type: 'smart', id: 'top' }))}</div>`;
 
     const added = albums.slice().sort((a, b) => b.added - a.added).slice(0, 12);
     html += section('Agregado recientemente', `<div class="carousel">${added.map(albumCard).join('')}</div>`, 'data-act="albums" data-sort="added"');
 
     const artists = Array.from(L.artists.values()).sort((a, b) => b.ids.length - a.ids.length).slice(0, 14);
-    if (artists.length > 1) html += section('Artistas', `<div class="carousel">${artists.map(artistCard).join('')}</div>`, 'data-act="artists"');
+    if (artists.length > 1) html += section('Tus artistas', `<div class="carousel">${artists.map(artistCard).join('')}</div>`, 'data-act="artists"');
 
     html += section('Tu semana', statsCard());
-    return { title: 'Inicio', actions: settingsBtn, html };
+    return { title: 'Velum', actions, html };
   }
 
   function weekStats() {
@@ -522,27 +497,30 @@
     const days = weekStats();
     const total = days.reduce((s, d) => s + d.sec, 0);
     const max = Math.max(60, ...days.map(d => d.sec));
-    return `<div class="stats-card glass" data-act="stats"><div class="big">${fmtLong(total)}<small>escuchados en 7 días</small></div><div class="bars">${days.map(d => `<div><i style="height:${Math.max(3, d.sec / max * 100)}%"></i><span>${d.label}</span></div>`).join('')}</div></div>`;
+    return `<div class="stats-card" data-act="stats"><div class="big">${fmtLong(total)}<small>escuchados en 7 días</small></div><div class="bars">${days.map(d => `<div><i style="height:${Math.max(3, d.sec / max * 100)}%"></i><span>${d.label}</span></div>`).join('')}</div></div>`;
   }
 
   // ---------- Biblioteca ----------
+  const libThumb = (ic) => `<span class="lib-thumb">${icon(ic)}</span>`;
+  function libRow(attrs, thumb, title, sub) {
+    return `<button class="lib-row" ${attrs}>${thumb}<span class="lib-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span></button>`;
+  }
   function renderLibrary() {
-    const n = L.sorted.length;
-    const rows = [
-      ['playlists-tab', 'playlist', 'Listas', S.playlists.length + L.filePlaylists.length],
-      ['artists', 'artist', 'Artistas', L.artists.size],
-      ['albums', 'album', 'Álbumes', L.albums.size],
-      ['songs', 'note', 'Canciones', n],
-      ['genres', 'genre', 'Géneros', L.genres.size],
-      ['folders', 'folder', 'Carpetas', L.roots.length],
-      ['smart:liked', 'heartFill', 'Me gusta', S.likes.size]
-    ];
     let html = `<h1 class="large-title">Biblioteca</h1><div class="scan-slot"></div>${reconnectHTML()}`;
     if (!L.roots.length && !L.tracks.size) return { title: 'Biblioteca', actions: settingsBtn, html: html + welcomeHTML() };
-    html += `<div class="list glass" style="margin-top:10px">${rows.map(([act, ic, label, count]) => {
-      const [a, id] = act.split(':');
-      return `<button class="list-row" data-act="${a}"${id ? ` data-id="${id}"` : ''}><span class="li">${icon(ic)}</span><span class="lt">${label}</span><span class="lv">${count ? count.toLocaleString('es') : ''}</span><span class="chev">${icon('chevR')}</span></button>`;
-    }).join('')}</div>`;
+    html += `<div class="chips-row">
+      <button class="pill" data-act="songs">Canciones</button>
+      <button class="pill" data-act="albums">Álbumes</button>
+      <button class="pill" data-act="artists">Artistas</button>
+      <button class="pill" data-act="genres">Géneros</button>
+      <button class="pill" data-act="folders">Carpetas</button></div>`;
+    const songs = n => plural(n, 'canción', 'canciones');
+    let rows = '';
+    for (const [k, sm] of Object.entries(SMART)) rows += libRow(`data-act="smart" data-id="${k}"`, libThumb(sm.icon), sm.name, `Lista automática · ${songs(smartIds(k).length)}`);
+    rows += libRow('data-act="new-playlist"', libThumb('plus'), 'Nueva lista', 'Crea tu propia lista');
+    for (const pl of S.playlists) rows += libRow(`data-act="playlist" data-id="${esc(pl.id)}"`, `<span class="lib-thumb art-thumb">${collage(pl.ids)}</span>`, pl.name, `Lista · ${songs(pl.ids.length)}`);
+    for (const pl of L.filePlaylists) rows += libRow(`data-act="playlist" data-id="${esc(pl.id)}"`, `<span class="lib-thumb art-thumb">${collage(pl.ids)}</span>`, pl.name, `De tu carpeta · ${songs(pl.ids.length)}`);
+    html += `<div class="lib-list">${rows}</div>`;
     const added = Array.from(L.albums.values()).sort((a, b) => b.added - a.added).slice(0, 12);
     if (added.length) html += section('Agregado recientemente', `<div class="grid">${added.map(albumCard).join('')}</div>`, 'data-act="albums" data-sort="added"');
     return { title: 'Biblioteca', actions: settingsBtn, html };
@@ -629,6 +607,7 @@
       const letters = Object.keys(first);
       const az = document.createElement('div');
       az.className = 'az';
+      pg.el.classList.add('has-az');
       az.innerHTML = letters.map(l => `<span>${l}</span>`).join('');
       pg.el.appendChild(az);
       const host = $('[data-list]', pg.sc);
@@ -1018,6 +997,8 @@
       ctx.playlistId ? { icon: 'trash', label: 'Quitar de esta lista', danger: true, act: () => removeFromPlaylist(ctx.playlistId, t.id) } : null,
       ctx.noNav ? null : { icon: 'album', label: 'Ir al álbum', act: () => go({ render: renderAlbum, key: t.albumKey }) },
       ctx.noNav ? null : { icon: 'artist', label: 'Ir al artista', act: () => go({ render: renderArtist, key: t.artistKey }) },
+      ctx.player ? { icon: 'moon', label: 'Temporizador', small: P.sleep ? sleepLabel() : '', act: sleepMenu } : null,
+      ctx.player ? { icon: 'speed', label: 'Velocidad', small: S.settings.speed + '×', act: speedMenu } : null,
       { icon: 'info', label: 'Información', act: () => infoDialog(t) }
     ], trackHead(t));
   }
@@ -1235,8 +1216,8 @@
   async function updateTrackUI(t) {
     if (!t) return;
     const key = L.artOf(t);
-    setArt($('.np-art'), key, t.album);
-    setArt($('.mini-art'), key, t.album);
+    setArt($('.np-art'), key, t.album, 'l');
+    setArt($('.mini-art'), key, t.album, 's');
     $('.np-title span').textContent = t.title;
     $('.np-artist').textContent = t.artist;
     $('.np-from b').textContent = P.from.label || 'Biblioteca';
@@ -1247,7 +1228,6 @@
     badge.textContent = b; badge.classList.toggle('hq', hq);
     const mini = $('#mini');
     if (mini.hidden) { mini.hidden = false; mini.classList.add('pop'); setTimeout(() => mini.classList.remove('pop'), 700); }
-    else { mini.classList.remove('wobble'); void mini.offsetWidth; mini.classList.add('wobble'); setTimeout(() => mini.classList.remove('wobble'), 750); }
     document.body.classList.remove('no-mini');
     updateLike();
     fitTitle();
@@ -1255,15 +1235,9 @@
     if (np.panel === 'lyrics') renderLyrics();
     if (np.panel === 'queue') renderQueue();
     $('.np-lyr').classList.toggle('has', L.hasLyricsFile(t));
-    const img = $('.np-bg img');
-    const url = await L.artUrl(key);
+    const c = L.colorOf(t) || await L.artColor(key) || [90, 70, 120];
     if (P.current() !== t) return;
-    if (url) { img.onload = () => img.classList.add('on'); img.onerror = () => img.classList.remove('on'); if (img.src !== url) { img.classList.remove('on'); img.src = url; } else img.classList.add('on'); }
-    else { img.classList.remove('on'); img.removeAttribute('src'); }
-    const c = L.colorOf(t) || await L.artColor(key) || [124, 88, 200];
     applyColor(c);
-    // refresca la tarjeta "Continuar" en Inicio
-    if (tab === 'home') refreshAll();
   }
 
   // Color de la carátula: llena el fondo del reproductor y tiñe el mini reproductor
@@ -1325,7 +1299,7 @@
   }
 
   // Bucle de animación: barra de progreso suave, letra sincronizada y pulso con el bajo
-  let raf = 0, pulse = 0, lastCur = '', lastRem = '';
+  let raf = 0, pulse = 0, lastCur = '', lastRem = '', lastPulse = '';
   const fbuf = new Uint8Array(128);
   function startLoop() { if (!raf && np.open) raf = requestAnimationFrame(loop); }
   function loop() {
@@ -1346,7 +1320,8 @@
       const v = Math.pow(s / 7 / 255, 2.4);
       pulse = pulse * 0.75 + v * 0.25;
     } else pulse *= 0.9;
-    $('.np-art-wrap').style.setProperty('--pulse', pulse.toFixed(3));
+    const pv = pulse.toFixed(2);
+    if (pv !== lastPulse) { lastPulse = pv; $('.np-art-wrap').style.setProperty('--pulse', pv); }
     if (P.playing || np.seeking || pulse > 0.01) raf = requestAnimationFrame(loop);
   }
 
@@ -1482,10 +1457,6 @@
     $('.np-next').innerHTML = icon('next');
     $('.mini-next').innerHTML = icon('next');
     $('.np-shuffle').innerHTML = icon('shuffle');
-    $('.np-lyr').innerHTML = icon('lyrics');
-    $('.np-sleep').innerHTML = icon('moon');
-    $('.np-eq').innerHTML = icon('eq');
-    $('.np-q').innerHTML = icon('queue');
     $('.vi-low').innerHTML = icon('volLow');
     $('.vi-high').innerHTML = icon('volHigh');
     updateStateUI(); updateModeUI(); updateLike();
@@ -1499,7 +1470,7 @@
     on('.np-repeat', () => { P.cycleRepeat(); toast({ off: 'Repetir desactivado', all: 'Repetir todo', one: 'Repetir esta canción' }[P.repeat], P.repeat === 'one' ? 'repeat1' : 'repeat'); });
     on('.np-like', () => { const t = P.current(); if (t) toggleLike(t.id); });
     on('.np-artist', () => { const t = P.current(); if (t) go({ render: renderArtist, key: t.artistKey }); });
-    on('.np-more', () => { const t = P.current(); if (t) trackMenu(t); });
+    on('.np-more', () => { const t = P.current(); if (t) trackMenu(t, { player: true }); });
     on('.np-lyr', () => setPanel('lyrics'));
     on('.np-q', () => setPanel('queue'));
     on('.np-sleep', sleepMenu);
@@ -1612,7 +1583,8 @@
     genres: () => go({ render: renderGenres }),
     folders: () => go({ render: renderFolder, path: '' }),
     folder: el => go({ render: renderFolder, path: el.dataset.path }),
-    'playlists-tab': () => switchTab('playlists'),
+    'playlists-tab': () => go({ render: renderPlaylists, title: 'Listas' }),
+    'go-search': () => switchTab('search'),
     'see-all': el => { const l = LISTS.get(el.dataset.ref); if (l) go({ render: renderTrackList, ids: l.ids, from: l.from, title: el.dataset.title || l.from.label }); },
     'open-player': (el, e) => { if (!e.target.closest('[data-act="toggle"]')) openPlayer(); },
     toggle: (el, e) => { e.stopPropagation(); tryPlay(P.toggle); },
@@ -1782,9 +1754,8 @@
     P.setEQ(S.settings.eq);
 
     $('.tab[data-tab="home"] .ti').innerHTML = icon('home');
+    $('.tab[data-tab="search"] .ti').innerHTML = icon('search');
     $('.tab[data-tab="library"] .ti').innerHTML = icon('library');
-    $('.tab[data-tab="playlists"] .ti').innerHTML = icon('playlist');
-    $('.tab-search').innerHTML = icon('search');
     $$('#tabbar [data-tab]').forEach(b => {
       b.addEventListener('pointerdown', e => ripple(b, e));
       b.addEventListener('click', () => { haptic(); switchTab(b.dataset.tab); });
@@ -1793,10 +1764,8 @@
 
     push({ render: renderHome, title: 'Inicio' }, 'home');
     push({ render: renderLibrary, title: 'Biblioteca' }, 'library');
-    push({ render: renderPlaylists, title: 'Listas' }, 'playlists');
     buildSearchPage();
     $$('#tabbar [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    moveBlob(false);
     document.body.classList.add('no-mini', 'paused');
 
     L.on('change', refreshAll);

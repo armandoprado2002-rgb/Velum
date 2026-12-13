@@ -32,13 +32,12 @@
     <main id="views">
       <section class="tab-view" data-tab="home"></section>
       <section class="tab-view" data-tab="library" hidden></section>
-      <section class="tab-view" data-tab="playlists" hidden></section>
       <section class="tab-view" data-tab="search" hidden></section>
     </main>
 
     <div class="bottom-fade" aria-hidden="true"></div>
 
-    <div id="mini" class="mini glass" hidden>
+    <div id="mini" class="mini" hidden>
       <div class="mini-progress"><i></i></div>
       <div class="mini-art art"></div>
       <div class="mini-text">
@@ -50,13 +49,9 @@
     </div>
 
     <nav id="tabbar">
-      <div class="tabs glass">
-        <span class="tab-blob" aria-hidden="true"></span>
-        <button class="tab" data-tab="home" aria-label="Inicio"><span class="ti"></span><span class="tl">Inicio</span></button>
-        <button class="tab" data-tab="library" aria-label="Biblioteca"><span class="ti"></span><span class="tl">Biblioteca</span></button>
-        <button class="tab" data-tab="playlists" aria-label="Listas"><span class="ti"></span><span class="tl">Listas</span></button>
-      </div>
-      <button class="tab-search glass" data-tab="search" aria-label="Buscar"></button>
+      <button class="tab" data-tab="home"><span class="ti"></span><span class="tl">Inicio</span></button>
+      <button class="tab" data-tab="search"><span class="ti"></span><span class="tl">Buscar</span></button>
+      <button class="tab" data-tab="library"><span class="ti"></span><span class="tl">Biblioteca</span></button>
     </nav>
 
     <section id="player" class="player" aria-hidden="true">
@@ -91,22 +86,22 @@
           <button class="icon-btn big np-next" aria-label="Siguiente"></button>
           <button class="icon-btn np-repeat" aria-label="Repetir"></button>
         </div>
-        <div class="np-volume">
+        <div class="np-volume" hidden>
           <span class="vi-low"></span>
           <div class="slider vol" role="slider" aria-label="Volumen"><div class="track"><i class="fill"></i></div><i class="knob"></i></div>
           <span class="vi-high"></span>
         </div>
         <footer class="np-foot">
-          <button class="icon-btn np-lyr" aria-label="Letra"></button>
-          <button class="icon-btn np-sleep" aria-label="Temporizador"></button>
-          <button class="icon-btn np-eq" aria-label="Ecualizador"></button>
-          <button class="icon-btn np-q" aria-label="Cola"></button>
+          <button class="np-tab np-q">A continuación</button>
+          <button class="np-tab np-lyr">Letra</button>
+          <button class="np-tab np-eq">Ecualizador</button>
+          <button class="np-sleep" hidden aria-label="Temporizador"></button>
         </footer>
       </div>
     </section>
 
     <div id="sheets"></div>
-    <div id="toast" class="toast glass" hidden></div>
+    <div id="toast" class="toast" hidden></div>
     <input id="dir-input" type="file" webkitdirectory directory multiple hidden>
   </div>
 

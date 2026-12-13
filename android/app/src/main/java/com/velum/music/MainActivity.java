@@ -313,7 +313,8 @@ public class MainActivity extends Activity {
             switch (path) {
                 case "/__velum/media": return media(Uri.parse(u.getQueryParameter("u")), req.getRequestHeaders());
                 case "/__velum/scan": return text("application/json", scan());
-                case "/__velum/art": return embeddedArt(Uri.parse(u.getQueryParameter("u")));
+                case "/__velum/art": return embeddedArt(Uri.parse(u.getQueryParameter("u")), sizeParam(u));
+                case "/__velum/img": return scaledImage(Uri.parse(u.getQueryParameter("u")), sizeParam(u));
                 case "/__velum/meta": return text("application/json", nativeMeta(Uri.parse(u.getQueryParameter("u"))));
                 case "/__velum/folders": {
                     JSONArray f = activeFolders();
@@ -394,11 +395,47 @@ public class MainActivity extends Activity {
     }
 
     // Carátula incrustada, leída por Android y guardada reducida en la caché (rápida al desplazarse)
-    private WebResourceResponse embeddedArt(Uri uri) {
+    private static int sizeParam(Uri u) {
+        try { return Math.max(96, Math.min(1024, Integer.parseInt(u.getQueryParameter("s")))); } catch (Exception e) { return 640; }
+    }
+
+    // Imagen de la carpeta (cover.jpg…) reducida al tamaño pedido y guardada en caché
+    private WebResourceResponse scaledImage(Uri uri, int size) {
         File dir = new File(getCacheDir(), "art");
         if (!dir.exists()) dir.mkdirs();
-        String key = Integer.toHexString(uri.toString().hashCode()) + "_" + uri.toString().length() + "_v2";
-        File jpg = new File(dir, key + ".jpg"), none = new File(dir, key + ".none");
+        File jpg = new File(dir, "img_" + Integer.toHexString(uri.toString().hashCode()) + "_" + uri.toString().length() + "_" + size + ".jpg");
+        try {
+            if (!jpg.exists()) {
+                byte[] data;
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) return notFound();
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[65536];
+                    int n, total = 0;
+                    while ((n = in.read(buf)) > 0) { bo.write(buf, 0, n); total += n; if (total > 20 * 1024 * 1024) return notFound(); }
+                    data = bo.toByteArray();
+                }
+                Bitmap bmp = decodeScaled(data, size);
+                if (bmp == null) return notFound();
+                File tmp = new File(dir, jpg.getName() + ".tmp");
+                try (FileOutputStream out = new FileOutputStream(tmp)) { bmp.compress(Bitmap.CompressFormat.JPEG, 86, out); }
+                bmp.recycle();
+                if (!tmp.renameTo(jpg)) return notFound();
+            }
+            Map<String, String> h = new HashMap<>();
+            h.put("Cache-Control", "max-age=86400");
+            return new WebResourceResponse("image/jpeg", null, 200, "OK", h, new FileInputStream(jpg));
+        } catch (Exception e) {
+            return notFound();
+        }
+    }
+
+    private WebResourceResponse embeddedArt(Uri uri, int size) {
+        File dir = new File(getCacheDir(), "art");
+        if (!dir.exists()) dir.mkdirs();
+        String base = Integer.toHexString(uri.toString().hashCode()) + "_" + uri.toString().length() + "_v2";
+        String key = base + "_" + size;
+        File jpg = new File(dir, key + ".jpg"), none = new File(dir, base + ".none"); // "sin carátula" vale para todos los tamaños
         try {
             if (!jpg.exists() && !none.exists()) {
                 byte[] pic = null;
@@ -410,12 +447,12 @@ public class MainActivity extends Activity {
                 } finally {
                     try { r.release(); } catch (Exception ignored) { }
                 }
-                Bitmap bmp = pic == null ? null : decodeScaled(pic, 640);
+                Bitmap bmp = pic == null ? null : decodeScaled(pic, size);
                 if (bmp == null) {
                     // Respaldo para MP3: nuestro propio lector de etiquetas ID3
                     try (InputStream in = getContentResolver().openInputStream(uri)) {
                         byte[] id3 = in == null ? null : Id3Art.read(in);
-                        if (id3 != null) bmp = decodeScaled(id3, 640);
+                        if (id3 != null) bmp = decodeScaled(id3, size);
                     } catch (Exception ignored) { }
                 }
                 if (bmp == null) { none.createNewFile(); return notFound(); }

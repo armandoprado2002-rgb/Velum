@@ -536,13 +536,16 @@
 
   // ---------- Carátulas ----------
   const artUrls = new Map();
-  Lib.artUrl = function (key) {
+  // size: 's' (miniaturas de listas, ligeras) o 'l' (reproductor)
+  Lib.artUrl = function (key, size = 'l') {
     if (!key) return Promise.resolve(null);
-    if (artUrls.has(key)) return artUrls.get(key);
+    const px = size === 's' ? 240 : 720;
+    const ck = native ? key + '|' + size : key;
+    if (artUrls.has(ck)) return artUrls.get(ck);
     if (native && key.startsWith('f:')) {
       const u = fileRefs.get(key.slice(2));
-      const pr = Promise.resolve(u ? mediaUrl(u) : null);
-      artUrls.set(key, pr);
+      const pr = Promise.resolve(u ? '/__velum/img?s=' + px + '&u=' + encodeURIComponent(u) : null);
+      artUrls.set(ck, pr);
       return pr;
     }
     if (native && key.startsWith('n:')) {
@@ -551,7 +554,7 @@
       const pr = (async () => {
         const u = fileRefs.get(path);
         if (u) {
-          const url = '/__velum/art?u=' + encodeURIComponent(u);
+          const url = '/__velum/art?s=' + px + '&u=' + encodeURIComponent(u);
           try { const r = await fetch(url); if (r.ok) return url; } catch (e) { }
         }
         const rec = metaCache.get(path);
@@ -560,9 +563,9 @@
           if (d) return URL.createObjectURL(d.blob);
         }
         const c = Lib.covers.get(dirOf(path).toLowerCase());
-        return c && fileRefs.has(c.p) ? mediaUrl(fileRefs.get(c.p)) : null;
+        return c && fileRefs.has(c.p) ? '/__velum/img?s=' + px + '&u=' + encodeURIComponent(fileRefs.get(c.p)) : null;
       })().catch(() => null);
-      artUrls.set(key, pr);
+      artUrls.set(ck, pr);
       return pr;
     }
     const p = DB.get('art', key).then(async rec => {
@@ -589,7 +592,7 @@
     const r = await DB.get('art', key).catch(() => null);
     if (r) color = r.color;
     else {
-      const url = await Lib.artUrl(key);
+      const url = await Lib.artUrl(key, 's');
       if (url) {
         try {
           const img = new Image();
