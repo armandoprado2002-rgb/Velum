@@ -431,21 +431,60 @@
     return a;
   }
 
+  // ---------- Inicio (minimalista) ----------
+  function greeting() {
+    const h = new Date().getHours();
+    return h < 6 ? 'Buenas noches' : h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  }
+  // Tarjeta principal: lo que suena (o una mezcla para empezar)
+  function heroHTML() {
+    const cur = P.current();
+    if (cur) {
+      return `<div class="home-hero" data-act="open-player">${art(L.artOf(cur), cur.album, 'hh-art')}<div class="hh-t"><small>${P.playing ? 'Sonando ahora' : 'Continúa escuchando'}</small><b>${esc(cur.title)}</b><span>${esc(cur.artist)}</span></div><button class="hh-play hero-play${P.playing ? ' is-playing' : ''}" data-act="toggle" aria-label="Reproducir o pausar">${MORPH}</button><i class="hh-bar"><i></i></i></div>`;
+    }
+    return `<button class="home-hero" data-act="shuffle-all"><span class="hh-icon">${icon('shuffle')}</span><div class="hh-t"><small>Toda tu música</small><b>Mezcla aleatoria</b><span>${plural(L.sorted.length, 'canción', 'canciones')}</span></div><span class="hh-play">${MORPH}</span></button>`;
+  }
+  function refreshHero() {
+    const pg = stacks.home[0];
+    const old = pg && $('.home-hero', pg.sc);
+    if (!old) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = heroHTML();
+    old.replaceWith(tmp.firstElementChild);
+    hydrate(pg.sc);
+  }
+
   function renderHome() {
-    const actions = `<button class="nav-btn round" data-act="go-search" aria-label="Buscar">${icon('search')}</button>${settingsBtn}`;
-    let html = `<div class="yt-head"><img src="icons/mono-glyph.svg" alt=""><span>Velum</span></div><div class="scan-slot"></div>${reconnectHTML()}`;
-    if (!L.roots.length && !L.tracks.size) return { title: 'Velum', actions, html: html + welcomeHTML() };
+    let html = `<header class="home-head"><span class="home-brand"><img src="icons/mono-glyph.svg" alt="">VELUM</span><h1>${greeting()}</h1></header><div class="scan-slot"></div>${reconnectHTML()}`;
+    if (!L.roots.length && !L.tracks.size) return { title: 'Inicio', actions: settingsBtn, html: html + welcomeHTML() };
     if (!L.sorted.length) {
       if (!L.scanning) html += emptyHTML('note', 'No encontramos canciones', 'Asegúrate de elegir la carpeta donde guardas tu música (MP3, M4A, FLAC, OGG, OPUS o WAV).', `<button class="chip on" data-act="add-folder">Elegir otra carpeta</button>`);
-      return { title: 'Velum', actions, html };
+      return { title: 'Inicio', actions: settingsBtn, html };
     }
-    // Atajos tipo "chips"
-    html += `<div class="chips-row">
-      <button class="pill" data-act="shuffle-all">${icon('shuffle')}Aleatorio</button>
-      <button class="pill" data-act="smart" data-id="liked">Me gusta</button>
-      <button class="pill" data-act="smart" data-id="top">Tu top</button>
-      <button class="pill" data-act="smart" data-id="recent">Recientes</button>
-      <button class="pill" data-act="smart" data-id="added">Agregadas</button></div>`;
+    html += heroHTML();
+
+    // Accesos rápidos: 6 mosaicos compactos (Me gusta, mezcla y tus álbumes recientes)
+    const albums = Array.from(L.albums.values());
+    const recentAlbums = [];
+    const seen = new Set();
+    for (const h of S.history) {
+      const t = L.tracks.get(h.id);
+      if (!t || seen.has(t.albumKey)) continue;
+      seen.add(t.albumKey);
+      const al = L.albums.get(t.albumKey);
+      if (al) recentAlbums.push(al);
+      if (recentAlbums.length >= 4) break;
+    }
+    const added = albums.slice().sort((a, b) => b.added - a.added);
+    for (const al of added) { if (recentAlbums.length >= 4) break; if (!recentAlbums.includes(al)) recentAlbums.push(al); }
+    const tile = (attrs, thumb, label) => `<button class="qg-tile" ${attrs}>${thumb}<b>${esc(label)}</b></button>`;
+    const tiles = [
+      tile('data-act="smart" data-id="liked"', `<span class="qg-art qg-icon">${icon('heartFill')}</span>`, 'Me gusta'),
+      P.current()
+        ? tile('data-act="shuffle-all"', `<span class="qg-art qg-icon alt">${icon('shuffle')}</span>`, 'Mezcla aleatoria')
+        : tile('data-act="smart" data-id="top"', `<span class="qg-art qg-icon alt">${icon('flame')}</span>`, 'Tu top')
+    ].concat(recentAlbums.map(al => tile(`data-act="album" data-key="${esc(al.key)}"`, art(al.art, al.title, 'qg-art', 'album'), al.title)));
+    html += `<div class="qg">${tiles.join('')}</div>`;
 
     // Selección rápida: tus más escuchadas + una mezcla del día, en columnas de 4
     const now = new Date();
@@ -460,32 +499,14 @@
     const qlid = regList(pick, { label: 'Selección rápida', type: 'quick' });
     const cols = [];
     for (let c = 0; c < pick.length; c += 4) cols.push(`<div class="qp-col">${pick.slice(c, c + 4).map((id, k) => rowHTML(L.tracks.get(id), c + k, { mode: 'art', sub: 'full' })).join('')}</div>`);
-    html += `<div class="section"><div class="section-head"><div class="sh-t"><small>Empieza aquí</small><h2>Selección rápida</h2></div><button class="outline" data-act="play-list" data-ref="${qlid}">Reproducir</button></div><div class="qp" data-list="${qlid}">${cols.join('')}</div></div>`;
+    html += `<div class="section"><div class="section-head"><h2>Selección rápida</h2><button class="link accent" data-act="play-list" data-ref="${qlid}">${icon('play')}Reproducir</button></div><div class="qp" data-list="${qlid}">${cols.join('')}</div></div>`;
 
-    const recentAlbums = [];
-    const seen = new Set();
-    for (const h of S.history) {
-      const t = L.tracks.get(h.id);
-      if (!t || seen.has(t.albumKey)) continue;
-      seen.add(t.albumKey);
-      const al = L.albums.get(t.albumKey);
-      if (al) recentAlbums.push(al);
-      if (recentAlbums.length >= 12) break;
-    }
-    if (recentAlbums.length) html += section('Escuchado recientemente', `<div class="carousel">${recentAlbums.map(albumCard).join('')}</div>`, '', 'Vuelve a escuchar');
-
-    const albums = Array.from(L.albums.values());
     const daily = seeded(albums, seed).slice(0, 10);
-    if (daily.length > 2) html += section('Para hoy', `<div class="carousel">${daily.map(albumCard).join('')}</div>`, '', 'Mezcla del día');
-
-    const added = albums.slice().sort((a, b) => b.added - a.added).slice(0, 12);
-    html += section('Agregado recientemente', `<div class="carousel">${added.map(albumCard).join('')}</div>`, 'data-act="albums" data-sort="added"');
-
+    if (daily.length > 2) html += section('Para hoy', `<div class="carousel">${daily.map(albumCard).join('')}</div>`);
+    html += section('Agregado recientemente', `<div class="carousel">${added.slice(0, 12).map(albumCard).join('')}</div>`, 'data-act="albums" data-sort="added"');
     const artists = Array.from(L.artists.values()).sort((a, b) => b.ids.length - a.ids.length).slice(0, 14);
-    if (artists.length > 1) html += section('Tus artistas', `<div class="carousel">${artists.map(artistCard).join('')}</div>`, 'data-act="artists"', 'Los que más tienes');
-
-    html += section('Tu semana', statsCard());
-    return { title: 'Velum', actions, html };
+    if (artists.length > 1) html += section('Tus artistas', `<div class="carousel">${artists.map(artistCard).join('')}</div>`, 'data-act="artists"');
+    return { title: 'Inicio', actions: settingsBtn, html };
   }
 
   function weekStats() {
@@ -1238,6 +1259,7 @@
     markPlaying();
     if (np.panel === 'lyrics') renderLyrics();
     if (np.panel === 'queue') renderQueue();
+    refreshHero();
     $('.np-lyr').classList.toggle('has', L.hasLyricsFile(t));
     const img = $('.np-bg img');
     L.artUrl(key, 's').then(url => {
@@ -1294,6 +1316,8 @@
       if (!b.querySelector('.morph-ic')) b.innerHTML = MORPH;
       b.classList.toggle('is-playing', P.playing);
     });
+    const hs = $('.tab-view[data-tab="home"] .home-hero[data-act="open-player"] .hh-t small');
+    if (hs) hs.textContent = P.playing ? 'Sonando ahora' : 'Continúa escuchando';
     document.body.classList.toggle('paused', !P.playing);
     if (P.playing) startLoop();
   }
@@ -1317,7 +1341,12 @@
   function updateTime() {
     const d = P.duration(), ct = P.time();
     const r = d ? ct / d : 0;
-    if (Math.abs(r - lastMini) > 0.001) { $('.mini-progress i').style.transform = `scaleX(${r})`; lastMini = r; }
+    if (Math.abs(r - lastMini) > 0.001) {
+      $('.mini-progress i').style.transform = `scaleX(${r})`;
+      const hb = $('.tab-view[data-tab="home"] .hh-bar i');
+      if (hb) hb.style.transform = `scaleX(${r})`;
+      lastMini = r;
+    }
   }
 
   // Bucle de animación: barra de progreso suave, letra sincronizada y pulso con el bajo
@@ -1469,6 +1498,7 @@
     $('.np-q').classList.toggle('on', np.panel === 'queue');
     if (np.panel === 'lyrics') renderLyrics();
     if (np.panel === 'queue') renderQueue();
+    refreshHero();
     try { localStorage.setItem('velum.panel', np.panel || ''); } catch (e) { }
   }
 
