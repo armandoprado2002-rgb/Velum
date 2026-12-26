@@ -19,6 +19,7 @@
       this.paused = true;
       this.ended = false;
       this.readyState = 0;
+      this.meta = '';
       this._src = '';
       this._t = 0;
       this._at = 0;
@@ -40,7 +41,7 @@
       const m = /#t=([\d.]+)/.exec(this._src);
       this._t = m ? parseFloat(m[1]) : 0;
       this._at = performance.now();
-      bridge.audioLoad(this.slot, uri || '', Math.round(this._t * 1000));
+      bridge.audioLoad(this.slot, uri || '', Math.round(this._t * 1000), this.meta || '');
     }
     getAttribute(n) { return n === 'src' ? (this._src || null) : null; }
     removeAttribute(n) { if (n === 'src') this.src = ''; }

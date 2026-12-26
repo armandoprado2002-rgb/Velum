@@ -33,6 +33,9 @@ final class AudioEngine {
     private final int[] gen = new int[2];
     private final int[] nextOf = {-1, -1};
     private final float[] vol = {1f, 1f};
+    // Datos de la canción de cada ranura: con ellos se actualiza la notificación al instante
+    private final String[] meta = new String[2];
+    private int active = -1;
     private float speed = 1f;
     private int session = 0;
     private Equalizer eq;
@@ -56,13 +59,13 @@ final class AudioEngine {
     }
 
     // ---------- Órdenes (vienen de cualquier hilo; se ejecutan en el principal) ----------
-    void load(int slot, String uri, int startMs) { h.post(() -> doLoad(slot, uri, startMs)); }
+    void load(int slot, String uri, int startMs, String metaJson) { h.post(() -> { meta[slot] = metaJson; doLoad(slot, uri, startMs); }); }
     void play(int slot) { h.post(() -> doPlay(slot)); }
     void pause(int slot) { h.post(() -> doPause(slot)); }
     void seek(int slot, int ms) { h.post(() -> doSeek(slot, ms)); }
     void stop(int slot) { h.post(() -> release(slot)); }
     void volume(int slot, float v) { h.post(() -> { vol[slot] = Math.max(0f, Math.min(1f, v)); applyVolume(slot); }); }
-    void speed(float s) { h.post(() -> { speed = s > 0 ? s : 1f; for (int i = 0; i < 2; i++) if (wantPlay[i]) applySpeed(i); }); }
+    void speed(float s) { h.post(() -> { speed = s > 0 ? s : 1f; for (int i = 0; i < 2; i++) if (wantPlay[i]) applySpeed(i); report(active); }); }
     void setNext(int from, int to) { h.post(() -> { nextOf[from] = to; linkNext(from); }); }
     void setEq(String json) { h.post(() -> { eqJson = json; applyEq(); }); }
     void releaseAll() { h.post(() -> { release(0); release(1); if (eq != null) { try { eq.release(); } catch (Exception ignored) { } eq = null; } }); }
@@ -107,14 +110,18 @@ final class AudioEngine {
                     applySpeed(n);
                     applyVolume(n);
                     emit(n, "playing", position(n), safeDuration(n));
+                    nowPlaying(n);
+                } else if (slot == active) {
+                    PlaybackService.setState(ctx, false, d, d, speed);
                 }
                 tick();
             });
-            p.setOnSeekCompleteListener(x -> { if (g == gen[slot]) emit(slot, "time", position(slot), safeDuration(slot)); });
+            p.setOnSeekCompleteListener(x -> { if (g == gen[slot]) { emit(slot, "time", position(slot), safeDuration(slot)); report(slot); } });
             p.setOnErrorListener((x, what, extra) -> {
                 if (g != gen[slot]) return true;
                 wantPlay[slot] = false;
                 emit(slot, "error", position(slot), safeDuration(slot));
+                report(slot);
                 return true;
             });
             p.setDataSource(ctx, Uri.parse(uri));
@@ -137,6 +144,7 @@ final class AudioEngine {
             return;
         }
         emit(slot, "playing", position(slot), safeDuration(slot));
+        nowPlaying(slot);
         tick();
     }
 
@@ -144,6 +152,23 @@ final class AudioEngine {
         wantPlay[slot] = false;
         MediaPlayer p = mp[slot];
         if (p != null && prepared[slot]) { try { if (p.isPlaying()) p.pause(); } catch (Exception ignored) { } }
+        if (slot == active) report(slot);
+    }
+
+    // La notificación y la isla muestran la canción que de verdad suena, sin esperar a la app
+    private void nowPlaying(int slot) {
+        if (ctx == null) return;
+        if (slot != active && meta[slot] != null) PlaybackService.setMeta(ctx, meta[slot]);
+        active = slot;
+        report(slot);
+    }
+
+    private void report(int slot) {
+        if (ctx == null || slot < 0 || slot != active) return;
+        boolean on = false;
+        MediaPlayer p = mp[slot];
+        try { on = p != null && prepared[slot] && p.isPlaying(); } catch (Exception ignored) { }
+        PlaybackService.setState(ctx, on || wantPlay[slot], position(slot), safeDuration(slot), speed);
     }
 
     private void doSeek(int slot, int ms) {
@@ -172,6 +197,7 @@ final class AudioEngine {
             }
         }
         nextOf[slot] = -1;
+        if (slot == active) active = -1;
         MediaPlayer p = mp[slot];
         mp[slot] = null;
         prepared[slot] = false;

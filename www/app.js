@@ -80,10 +80,11 @@
   const DEFAULTS = {
     crossfade: 0, gapless: true, autoplay: true, speed: 1, volume: 1, engine: true,
     eq: { on: false, preset: 'flat', gains: P.EQ_PRESETS.flat.g.slice(), preamp: 0 },
-    hideShort: false, haptics: true, songSort: 'title', albumSort: 'title', theme: 'obsidiana', appIcon: 'obsidiana'
+    hideShort: false, haptics: true, songSort: 'title', albumSort: 'title', theme: 'dinamico', themeV: 2, appIcon: 'obsidiana'
   };
   const APP_ICONS = { obsidiana: 'Obsidiana', violeta: 'Violeta', grafito: 'Grafito' };
   const THEMES = {
+    dinamico: { name: 'Dinámico', bg: '#050506', sw: 'conic-gradient(#ff7aa2,#ffbe76,#f7e46b,#7ee8b6,#74c0ff,#b78cff,#ff7aa2)', dot: '#ffffff', glow: 'rgba(255,255,255,.7)' },
     obsidiana: { name: 'Obsidiana', bg: '#07070a', sw: 'linear-gradient(135deg,#1b1a1f,#07070a)', dot: 'linear-gradient(135deg,#fbecc6,#b98a43)', glow: 'rgba(232,197,130,.8)' },
     violeta: { name: 'Violeta', bg: '#0e0c13', sw: 'linear-gradient(135deg,#2a2140,#0e0c13)', dot: 'linear-gradient(135deg,#a77af7,#f0cf8c)', glow: 'rgba(167,122,247,.8)' },
     onix: { name: 'Ónix', bg: '#050505', sw: 'linear-gradient(135deg,#222,#050505)', dot: 'linear-gradient(135deg,#fff,#9da1ab)', glow: 'rgba(255,255,255,.6)' },
@@ -92,8 +93,9 @@
     esmeralda: { name: 'Esmeralda', bg: '#030907', sw: 'linear-gradient(135deg,#0f3427,#030907)', dot: 'linear-gradient(135deg,#6ee8b8,#e6d184)', glow: 'rgba(94,226,176,.8)' }
   };
   function applyTheme(name) {
-    const th = THEMES[name] ? name : 'obsidiana';
+    const th = THEMES[name] ? name : 'dinamico';
     document.documentElement.dataset.theme = th;
+    if (lastColor) applyColor(lastColor); else applyAccent(null);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = THEMES[th].bg;
     try { if (native && native.setBarColor) native.setBarColor(THEMES[th].bg); } catch (e) { }
@@ -106,6 +108,8 @@
     const st = (await kv('settings')) || {};
     S.settings = Object.assign({}, DEFAULTS, st);
     S.settings.eq = Object.assign({}, DEFAULTS.eq, st.eq || {});
+    // Colores nuevos: quien tenía el tema de siempre pasa al tema Dinámico
+    if (!st.themeV) { if (!st.theme || st.theme === 'obsidiana') S.settings.theme = 'dinamico'; S.settings.themeV = 2; }
     P.settings = S.settings;
     S.playlists = (await kv('playlists')) || [];
     S.likes = new Set((await kv('likes')) || []);
@@ -262,7 +266,7 @@
   const albumCard = al => `<button class="card" data-act="album" data-key="${esc(al.key)}">${art(al.art, al.title, '', 'album')}<div class="card-t">${esc(al.title)}</div><div class="card-s">${esc(al.artist)}</div></button>`;
   const artistCard = ar => `<button class="card circle" data-act="artist" data-key="${esc(ar.key)}">${art(ar.art, ar.name, '', 'artist')}<div class="card-t">${esc(ar.name)}</div></button>`;
   const playlistCard = pl => `<button class="card" data-act="playlist" data-id="${esc(pl.id)}">${collage(pl.ids)}<div class="card-t">${esc(pl.name)}</div><div class="card-s">${plural(pl.ids.length, 'canción', 'canciones')}</div></button>`;
-  const section = (title, body, more) => `<div class="section"><div class="section-head"><h2>${esc(title)}</h2>${more ? `<button ${more}>Ver todo</button>` : ''}</div>${body}</div>`;
+  const section = (title, body, more, over) => `<div class="section"><div class="section-head"><div class="sh-t">${over ? `<small>${esc(over)}</small>` : ''}<h2>${esc(title)}</h2></div>${more ? `<button ${more}>Ver todo</button>` : ''}</div>${body}</div>`;
   const emptyHTML = (ic, title, text, extra = '') => `<div class="empty">${icon(ic)}<b>${esc(title)}</b>${text}${extra ? `<div style="margin-top:18px">${extra}</div>` : ''}</div>`;
 
   // ---------- Páginas y navegación ----------
@@ -456,7 +460,7 @@
     const qlid = regList(pick, { label: 'Selección rápida', type: 'quick' });
     const cols = [];
     for (let c = 0; c < pick.length; c += 4) cols.push(`<div class="qp-col">${pick.slice(c, c + 4).map((id, k) => rowHTML(L.tracks.get(id), c + k, { mode: 'art', sub: 'full' })).join('')}</div>`);
-    html += `<div class="section"><div class="section-head"><h2>Selección rápida</h2><button class="outline" data-act="play-list" data-ref="${qlid}">Reproducir</button></div><div class="qp" data-list="${qlid}">${cols.join('')}</div></div>`;
+    html += `<div class="section"><div class="section-head"><div class="sh-t"><small>Empieza aquí</small><h2>Selección rápida</h2></div><button class="outline" data-act="play-list" data-ref="${qlid}">Reproducir</button></div><div class="qp" data-list="${qlid}">${cols.join('')}</div></div>`;
 
     const recentAlbums = [];
     const seen = new Set();
@@ -468,17 +472,17 @@
       if (al) recentAlbums.push(al);
       if (recentAlbums.length >= 12) break;
     }
-    if (recentAlbums.length) html += section('Escuchado recientemente', `<div class="carousel">${recentAlbums.map(albumCard).join('')}</div>`);
+    if (recentAlbums.length) html += section('Escuchado recientemente', `<div class="carousel">${recentAlbums.map(albumCard).join('')}</div>`, '', 'Vuelve a escuchar');
 
     const albums = Array.from(L.albums.values());
     const daily = seeded(albums, seed).slice(0, 10);
-    if (daily.length > 2) html += section('Para hoy', `<div class="carousel">${daily.map(albumCard).join('')}</div>`);
+    if (daily.length > 2) html += section('Para hoy', `<div class="carousel">${daily.map(albumCard).join('')}</div>`, '', 'Mezcla del día');
 
     const added = albums.slice().sort((a, b) => b.added - a.added).slice(0, 12);
     html += section('Agregado recientemente', `<div class="carousel">${added.map(albumCard).join('')}</div>`, 'data-act="albums" data-sort="added"');
 
     const artists = Array.from(L.artists.values()).sort((a, b) => b.ids.length - a.ids.length).slice(0, 14);
-    if (artists.length > 1) html += section('Tus artistas', `<div class="carousel">${artists.map(artistCard).join('')}</div>`, 'data-act="artists"');
+    if (artists.length > 1) html += section('Tus artistas', `<div class="carousel">${artists.map(artistCard).join('')}</div>`, 'data-act="artists"', 'Los que más tienes');
 
     html += section('Tu semana', statsCard());
     return { title: 'Velum', actions, html };
@@ -1235,6 +1239,12 @@
     if (np.panel === 'lyrics') renderLyrics();
     if (np.panel === 'queue') renderQueue();
     $('.np-lyr').classList.toggle('has', L.hasLyricsFile(t));
+    const img = $('.np-bg img');
+    L.artUrl(key, 's').then(url => {
+      if (P.current() !== t) return;
+      if (url) { img.onload = () => img.classList.add('on'); img.onerror = () => img.classList.remove('on'); if (img.src !== url) { img.classList.remove('on'); img.src = url; } }
+      else { img.classList.remove('on'); img.removeAttribute('src'); }
+    });
     const c = L.colorOf(t) || await L.artColor(key) || [90, 70, 120];
     if (P.current() !== t) return;
     applyColor(c);
@@ -1257,7 +1267,19 @@
     const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
     return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255)).join(',');
   }
+  // Tema Dinámico: el acento de toda la app toma el color de la carátula que suena (como YT Music)
+  let lastColor = null;
+  function applyAccent(c) {
+    const root = document.documentElement.style;
+    if (c) root.setProperty('--dyn', tone(c, 0.42, 0.35, 0.85)); else root.removeProperty('--dyn');
+    if (c && S.settings && S.settings.theme === 'dinamico') {
+      root.setProperty('--gold', `rgb(${tone(c, 0.76, 0.45, 0.95)})`);
+      root.setProperty('--a1', tone(c, 0.64, 0.45, 0.95));
+    } else { root.removeProperty('--gold'); root.removeProperty('--a1'); }
+  }
   function applyColor(c) {
+    lastColor = c;
+    applyAccent(c);
     np.el.style.setProperty('--c', c.join(','));
     np.el.style.setProperty('--bg1', tone(c, 0.38));
     np.el.style.setProperty('--bg2', tone(c, 0.16));

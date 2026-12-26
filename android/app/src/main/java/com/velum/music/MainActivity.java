@@ -584,7 +584,7 @@ public class MainActivity extends Activity {
         public boolean nativeAudio() { return true; }
 
         @JavascriptInterface
-        public void audioLoad(int slot, String uri, double startMs) { AudioEngine.I.load(slot, uri, (int) startMs); }
+        public void audioLoad(int slot, String uri, double startMs, String meta) { AudioEngine.I.load(slot, uri, (int) startMs, meta); }
 
         @JavascriptInterface
         public void audioPlay(int slot) { AudioEngine.I.play(slot); }

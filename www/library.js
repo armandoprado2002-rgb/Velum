@@ -91,6 +91,13 @@
     return url;
   };
   Lib.canPlay = track => fileRefs.has(track.path);
+  // Android: dirección del archivo y de la imagen de su carpeta (para la carátula de la notificación)
+  Lib.nativeSources = track => {
+    const u = fileRefs.get(track.path);
+    const c = Lib.covers.get(track.folder.toLowerCase());
+    const cu = c && fileRefs.get(c.p);
+    return { uri: typeof u === 'string' ? u : '', cover: typeof cu === 'string' ? cu : '' };
+  };
 
   // ---------- Carpetas ----------
   let pickResolve = null;

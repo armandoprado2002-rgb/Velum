@@ -20,7 +20,16 @@
   color-scheme: dark;
 }
 /* ---------- Temas (el elegido se guarda en Ajustes → Apariencia) ---------- */
-:root, [data-theme="obsidiana"] {
+:root, [data-theme="dinamico"] {
+  /* Dinámico: negro profundo; el acento lo pone la carátula que suena (lo cambia la app) */
+  --bg: #050506; --bg-rgb: 5, 5, 6; --bg2-rgb: 18, 18, 20; --bg-hi: #141418;
+  --surface-rgb: 30, 30, 34; --sheet-rgb: 32, 32, 36;
+  --a1: 196, 172, 255; --a2: 140, 200, 255;
+  --gold: #cbb8ff; --on-grad: #120c22;
+  --grad: linear-gradient(120deg, #e3d7ff, #b9a1ff);
+  --grad-soft: linear-gradient(135deg, #e3d7ff, #b9a1ff);
+}
+[data-theme="obsidiana"] {
   /* Obsidiana: negro como YT Music con detalles dorados */
   --bg: #030303; --bg-rgb: 3, 3, 3; --bg2-rgb: 15, 15, 15; --bg-hi: #141210;
   --surface-rgb: 33, 33, 33; --sheet-rgb: 33, 33, 33;
@@ -582,3 +591,74 @@ body.no-mini .toast { bottom: calc(var(--sab) + var(--tabbar-h) + 14px); }
 .nav-btn.chip:active { background: var(--chip); }
 /* Con índice A–Z, las filas dejan espacio para que no tape el botón ⋯ */
 .page.has-az .row { padding-right: 24px; }
+
+
+/* =====================================================================
+   Toques premium (todo estático: no cuesta al desplazarse)
+   ===================================================================== */
+/* Brillo suave arriba, del color de la canción que suena */
+.page::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 440px; pointer-events: none; z-index: 0;
+  background: linear-gradient(180deg, rgba(var(--dyn, var(--a1)), .30) 0%, rgba(var(--dyn, var(--a1)), .10) 45%, rgba(var(--dyn, var(--a1)), 0) 100%);
+  transition: opacity .6s;
+}
+.page .scroller { z-index: 1; }
+.page .nav { z-index: 5; }
+.page .search-bar { z-index: 6; }
+.page .az { z-index: 4; }
+.nav.scrolled { background: rgba(var(--bg-rgb), .97); }
+
+/* Títulos de sección con línea pequeña arriba */
+.sh-t { min-width: 0; }
+.sh-t small { display: block; font-size: 12.5px; color: var(--ink-2); margin-bottom: 2px; letter-spacing: .2px; }
+.sh-t h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yt-head span { font-size: 23px; font-weight: 800; letter-spacing: -.6px; }
+.large-title { font-size: 28px; font-weight: 800; letter-spacing: -.6px; }
+
+/* Carátulas con un borde finísimo, como en las apps cuidadas */
+.card .art, .grid .card .art, .cover-head .art, .row .art, .lib-thumb, .np-art { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.card .art img, .cover-head .art img, .row .art img { border-radius: inherit; }
+
+/* Chips: el acento marca el atajo de reproducir */
+.pill:first-child { background: rgba(var(--a1), .18); color: var(--gold); }
+
+/* Barra inferior: pestaña activa con píldora detrás del ícono */
+#tabbar { background: rgba(var(--bg2-rgb), .985); }
+.tab .ti { width: 60px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background .25s; }
+.tab.active .ti { background: rgba(255, 255, 255, .12); }
+.tab .tl { font-weight: 500; }
+.tab.active .tl { font-weight: 600; }
+
+/* Mini reproductor flotante y redondeado */
+.mini {
+  left: 8px; right: 8px; border-radius: 12px; bottom: calc(var(--sab) + var(--tabbar-h) + 6px);
+  padding: 0 4px 0 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.mini.tinted { background: linear-gradient(90deg, rgb(var(--m1)), rgb(var(--m2))); }
+.mini-progress { left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 1px; }
+.mini-art { border-radius: 6px; }
+
+/* Reproductor: carátula difuminada fija detrás del color (se pinta una vez) */
+.np-bg img { display: block; position: absolute; left: -15%; top: -10%; width: 130%; height: 75%; object-fit: cover; filter: blur(50px) saturate(1.4); opacity: 0; transition: opacity .6s; will-change: transform; }
+.np-bg img.on { opacity: .55; }
+.np-bg { background: linear-gradient(180deg, rgb(var(--bg1, 70, 52, 90)) 0%, rgb(var(--bg2, 20, 18, 26)) 70%); }
+.np-veil { background: linear-gradient(180deg, rgba(0, 0, 0, .05) 0%, rgba(0, 0, 0, .15) 40%, rgb(var(--bg2, 20, 18, 26)) 78%); }
+.np-art { border-radius: 10px; box-shadow: 0 24px 60px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.np-title { font-size: 23px; letter-spacing: -.3px; }
+.np-like.on, .np-controls .on { color: var(--gold) !important; }
+.slider .fill { background: #fff; }
+.np-tab.on { border-bottom-color: var(--gold); }
+
+/* Acentos */
+.switch.on { background: var(--gold); }
+.chip.on { background: #fff; color: #050506; }
+.toast { border-radius: 10px; }
+
+/* Nada de texto asomándose detrás de la barra inferior ni alrededor del mini reproductor */
+#tabbar { background: rgb(var(--bg2-rgb)); }
+.bottom-fade {
+  display: block; position: absolute; left: 0; right: 0; bottom: 0; z-index: 18; pointer-events: none;
+  height: calc(var(--sab) + var(--tabbar-h) + var(--mini-h) + 26px);
+  background: linear-gradient(180deg, rgba(var(--bg-rgb), 0) 0, rgb(var(--bg-rgb)) 18px);
+}
+body.no-mini .bottom-fade, body.player-open .bottom-fade { display: none; }

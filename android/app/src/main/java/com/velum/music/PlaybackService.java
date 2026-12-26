@@ -46,22 +46,43 @@ public class PlaybackService extends Service {
     private boolean hasFocus, resumeOnGain, noisyOn, foreground, mustStartForeground = true;
 
     // ---------- Llamadas desde la app ----------
+    private static final java.util.concurrent.ExecutorService artThread = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static int metaSeq = 0;
+
+    // Datos de la canción: el título se muestra al instante y la carátula en cuanto está lista
     static void setMeta(Context ctx, String json) {
         try {
             JSONObject o = new JSONObject(json);
             String t = o.optString("title"), a = o.optString("artist"), al = o.optString("album");
             long d = o.optLong("duration");
-            String data = o.optString("art");
+            String data = o.optString("art"), uri = o.optString("uri"), cover = o.optString("cover");
             Bitmap bmp = null;
             if (data.startsWith("data:")) {
                 byte[] b = Base64.decode(data.substring(data.indexOf(',') + 1), Base64.DEFAULT);
                 bmp = BitmapFactory.decodeByteArray(b, 0, b.length);
             }
             final Bitmap img = bmp;
+            final Context app = ctx.getApplicationContext();
             main.post(() -> {
-                title = t; artist = a; album = al; duration = d; art = img; position = 0;
+                boolean same = t.equals(title) && a.equals(artist) && al.equals(album);
+                final int seq = ++metaSeq;
+                title = t; artist = a; album = al;
+                if (d > 0) duration = d;
+                if (!same) { art = img; position = 0; }
+                else if (img != null) art = img;
                 ensure(ctx);
                 if (instance != null) instance.refresh(true);
+                if (img == null && (!uri.isEmpty() || !cover.isEmpty()) && (!same || art == null)) {
+                    artThread.execute(() -> {
+                        Bitmap loaded = ArtLoader.load(app, uri, cover, 512);
+                        if (loaded == null) return;
+                        main.post(() -> {
+                            if (seq != metaSeq) return; // ya cambió de canción
+                            art = loaded;
+                            if (instance != null) instance.refresh(true);
+                        });
+                    });
+                }
             });
         } catch (Exception ignored) { }
     }

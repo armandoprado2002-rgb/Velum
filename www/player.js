@@ -247,6 +247,11 @@
     if (!url) throw new Error('Sin acceso al archivo');
     if (a.dataset.id !== track.id || a.src !== new URL(url, location.href).href) {
       a.dataset.id = track.id;
+      // Android: los datos viajan con la canción para que la notificación cambie justo cuando suena
+      if (NATIVE) {
+        const src = Lib.nativeSources(track);
+        a.meta = JSON.stringify({ title: track.title, artist: track.artist, album: track.album, duration: Math.round((track.duration || 0) * 1000), uri: src.uri, cover: src.cover });
+      }
       a.src = url;
     }
     a.playbackRate = a.defaultPlaybackRate = P.settings.speed;
@@ -521,6 +526,7 @@
     h('seekforward', d => P.seek(P.time() + (d.seekOffset || 10)));
   }
   P.on('track', async t => {
+    if (NATIVE) return; // el reproductor nativo ya actualizó la notificación
     if (native) {
       const art = await Lib.artDataUrl(Lib.artOf(t), 384);
       try { native.setMeta(JSON.stringify({ title: t.title, artist: t.artist, album: t.album, duration: Math.round((t.duration || 0) * 1000), art })); } catch (e) { }
@@ -534,6 +540,7 @@
     const now = Date.now();
     if (!force && now - lastNative < 2000) return;
     lastNative = now;
+    if (NATIVE) return; // el reproductor nativo informa su estado real a la notificación
     if (native) {
       try { native.setState(P.playing, Math.round(P.time() * 1000), Math.round(P.duration() * 1000), P.settings.speed); } catch (e) { }
     } else if (ms) {
