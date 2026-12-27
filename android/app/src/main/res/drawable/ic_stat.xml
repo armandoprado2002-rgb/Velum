@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Silueta del monograma para la notificación (mismas formas redondeadas que el ícono) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M2,1.26L5.77,3.8L5.77,20.2L2,22.74Z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M7.9,2.57L22,12L7.9,21.43L7.9,17.17L15.6,12L7.9,6.83Z" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:pivotX="562" android:pivotY="512" android:scaleX="1.9" android:scaleY="1.9" android:translateX="-50">
+        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="26" android:strokeLineJoin="round"
+            android:pathData="M332,276L418,334L418,690L332,748Z" />
+        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="26" android:strokeLineJoin="round"
+            android:pathData="M474,304L792,512L474,720L474,616L634,512L474,408Z" />
+    </group>
 </vector>
